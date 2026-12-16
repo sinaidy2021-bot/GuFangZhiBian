@@ -1,0 +1,65 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List files
+        run: ls -la
+
+      - name: Detect project
+        run: |
+          set -e
+          if [ -f project.yml ]; then
+            echo "用 project.yml 生成工程"
+            curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+            unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
+            cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
+            xcodegen generate
+          fi
+          ls -la
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build archive unsigned
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project GuFangZhiBian.xcodeproj \
+            -scheme GuFangZhiBian \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/GuFangZhiBian.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee build.log
+
+      - name: Make IPA
+        run: |
+          set -e
+          mkdir -p Payload
+          cp -R build/GuFangZhiBian.xcarchive/Products/Applications/GuFangZhiBian.app Payload/
+          zip -r GuFangZhiBian.ipa Payload
+          ls -lh GuFangZhiBian.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GuFangZhiBian-ipa
+          path: GuFangZhiBian.ipa
+
+      - name: Show key errors
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -B 2 -A 8 -E "error:" build.log | head -80 || true
+            tail -30 build.log
+          else
+            echo "没有 build.log：失败发生在编译之前"
+          fi
