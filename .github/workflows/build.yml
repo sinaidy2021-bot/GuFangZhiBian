@@ -9,14 +9,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: List files
-        run: ls -la
+      - name: Unzip package
+        run: |
+          set -e
+          ls -la
+          if [ -f gufang-zhibian.zip ]; then
+            unzip -o gufang-zhibian.zip
+          fi
+          ls -la
 
       - name: Detect project
         run: |
           set -e
           if [ -f project.yml ]; then
-            echo "用 project.yml 生成工程"
             curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
             unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
             cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
