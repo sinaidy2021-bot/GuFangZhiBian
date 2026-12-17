@@ -14,19 +14,33 @@ jobs:
           set -e
           ls -la
           if [ -f gufang-zhibian.zip ]; then
-            unzip -o gufang-zhibian.zip
+            ZIP_FILE="gufang-zhibian.zip"
+          else
+            ZIP_FILE="$(ls -t gufang-zhibian*.zip 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found zip: $ZIP_FILE"
+            unzip -o "$ZIP_FILE"
+          elif [ -f project.yml ]; then
+            echo "No zip found, using existing project.yml"
+          else
+            echo "错误：未找到 gufang-zhibian*.zip，也没有现有的 project.yml"
+            exit 1
           fi
           ls -la
 
       - name: Detect project
         run: |
           set -e
-          if [ -f project.yml ]; then
-            curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
-            unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
-            cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
-            xcodegen generate
+          if [ ! -f project.yml ]; then
+            echo "错误：解压后仍未找到 project.yml"
+            exit 1
           fi
+          curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
+          cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
+          xcodegen generate
           ls -la
 
       - name: Show Xcode version
