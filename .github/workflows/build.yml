@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    # Apple Silicon 运行器：编译 arm64 快很多（Intel 运行器交叉编译 MLX 极慢）
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +44,17 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # 缓存 SPM 包和编译产物：MLX 首次全量编译很慢，缓存命中后只编改动部分
+      - name: Cache SPM and DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/DerivedData
+            ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-spm-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
       - name: Install Metal toolchain (MLX needs it)
         run: |
           set -e
@@ -59,8 +71,12 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/GuFangZhiBian.xcarchive \
+            -derivedDataPath build/DerivedData \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build.log
 
       - name: Verify permission declarations in Info.plist
