@@ -1,5 +1,7 @@
 name: Build unsigned IPA
 
+# 手动触发：推送代码/上传 zip 都不会自动构建。
+# 到仓库 Actions 页 → Build unsigned IPA → Run workflow，手动点开始才跑。
 on:
   workflow_dispatch:
 
@@ -13,38 +15,40 @@ jobs:
         run: |
           set -e
           ls -la
+          ZIP_FILE=""
           if [ -f gufang-zhibian.zip ]; then
             ZIP_FILE="gufang-zhibian.zip"
           else
-            ZIP_FILE="$(ls -t gufang-zhibian*.zip 2>/dev/null | head -n 1 || true)"
+            ZIP_FILE=$(ls -t gufang-zhibian*.zip 2>/dev/null | head -n 1 || true)
           fi
-
           if [ -n "$ZIP_FILE" ]; then
-            echo "Found zip: $ZIP_FILE"
+            echo "Unzipping $ZIP_FILE"
             unzip -o "$ZIP_FILE"
-          elif [ -f project.yml ]; then
-            echo "No zip found, using existing project.yml"
           else
-            echo "错误：未找到 gufang-zhibian*.zip，也没有现有的 project.yml"
-            exit 1
+            echo "No gufang-zhibian*.zip found; assuming source is already extracted."
           fi
           ls -la
 
       - name: Detect project
         run: |
           set -e
-          if [ ! -f project.yml ]; then
-            echo "错误：解压后仍未找到 project.yml"
-            exit 1
+          if [ -f project.yml ]; then
+            curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+            unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
+            cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
+            xcodegen generate
           fi
-          curl -L -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
-          unzip -o /tmp/xcodegen.zip -d /tmp/xcodegen
-          cp /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/
-          xcodegen generate
           ls -la
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      - name: Install Metal toolchain (MLX needs it)
+        run: |
+          set -e
+          xcodebuild -downloadComponent MetalToolchain
+          xcrun -f metal
+          xcrun metal --version
 
       - name: Build archive unsigned
         run: |
@@ -58,6 +62,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee build.log
+
+      - name: Verify permission declarations in Info.plist
+        run: |
+          set -e
+          PLIST=build/GuFangZhiBian.xcarchive/Products/Applications/GuFangZhiBian.app/Info.plist
+          for KEY in NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSCameraUsageDescription NSPhotoLibraryUsageDescription; do
+            VALUE=$(/usr/libexec/PlistBuddy -c "Print :$KEY" "$PLIST")
+            echo "$KEY = $VALUE"
+            if [ -z "$VALUE" ]; then
+              echo "ERROR: $KEY missing from built Info.plist"
+              exit 1
+            fi
+          done
 
       - name: Make IPA
         run: |
